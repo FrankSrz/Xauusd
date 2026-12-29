@@ -1,0 +1,1292 @@
+<!DOCTYPE html>
+<html lang="es" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Terminal XAUUSD — Sesiones, Volatilidad y Diario</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            terminal: {
+              bg: '#0b0e14',
+              card: '#111620',
+              border: '#1e2636',
+              gold: '#f5b82e',
+              goldDim: '#b8860b',
+              green: '#10b981',
+              red: '#ef4444',
+              blue: '#3b82f6',
+              purple: '#8b5cf6',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body {
+      background-color: #0b0e14;
+      color: #e2e8f0;
+      font-family: 'Inter', sans-serif;
+    }
+    .font-mono-num {
+      font-family: 'JetBrains Mono', monospace;
+      font-variant-numeric: tabular-nums;
+    }
+    /* Custom scrollbar */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0b0e14;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #273248;
+      border-radius: 3px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #f5b82e;
+    }
+    @keyframes pulse-soft {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.65; transform: scale(0.96); }
+    }
+    .animate-pulse-soft {
+      animation: pulse-soft 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+    }
+    .timeline-grid {
+      background-image: linear-gradient(to right, rgba(255,255,255,0.06) 1px, transparent 1px);
+      background-size: 4.166666% 100%;
+    }
+    /* Subtle glass border */
+    .card-surface {
+      background: linear-gradient(180deg, rgba(20, 26, 38, 0.95) 0%, rgba(15, 20, 30, 0.98) 100%);
+      border: 1px solid #1e2636;
+    }
+  </style>
+</head>
+<body class="min-h-screen antialiased selection:bg-amber-500/30 selection:text-amber-200">
+
+  <!-- Toast Notification Container (replaces alert/confirm) -->
+  <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- Top Navigation / Header -->
+  <header class="sticky top-0 z-40 border-b border-terminal-border bg-[#0b0e14]/90 backdrop-blur-md">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+      <!-- Brand -->
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-400 to-amber-600 flex items-center justify-center shadow-lg shadow-amber-500/20 text-[#0b0e14] font-extrabold text-sm">
+          Au
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="text-lg sm:text-xl font-bold tracking-tight text-white">XAUUSD <span class="text-amber-400">TERMINAL</span></h1>
+            <span class="px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30">ORO / USD</span>
+          </div>
+          <p class="text-xs text-slate-400">Horarios de mercado, ventanas de volatilidad y diario operativo</p>
+        </div>
+      </div>
+
+      <!-- Timezone Selector & Quick Live Status -->
+      <div class="flex flex-wrap items-center gap-3">
+        <div class="flex items-center gap-2 bg-terminal-card border border-terminal-border rounded-xl px-3 py-2">
+          <svg class="w-4 h-4 text-amber-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
+          </svg>
+          <label for="tz-select" class="text-xs text-slate-400 hidden sm:inline">Zona Horaria:</label>
+          <select id="tz-select" class="bg-transparent text-xs sm:text-sm font-semibold text-white focus:outline-none cursor-pointer">
+            <option value="America/Caracas" class="bg-slate-900 text-white" selected>Venezuela (UTC-4)</option>
+            <option value="America/New_York" class="bg-slate-900 text-white">Nueva York (EST/EDT)</option>
+            <option value="UTC" class="bg-slate-900 text-white">GMT / UTC</option>
+            <option value="Europe/Madrid" class="bg-slate-900 text-white">Madrid (CET/CEST)</option>
+          </select>
+        </div>
+
+        <button onclick="scrollToSection('journal-section')" class="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-[#0b0e14] font-bold text-xs sm:text-sm transition-all shadow-lg shadow-amber-500/20 flex items-center gap-1.5">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/>
+          </svg>
+          <span>Registrar Trade</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+
+    <!-- 1. RELOJ EN VIVO Y ESTADO DEL MERCADO -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+      <!-- Live Clock Card -->
+      <div class="lg:col-span-5 card-surface rounded-2xl p-5 flex flex-col justify-between relative overflow-hidden">
+        <div class="absolute -right-8 -top-8 w-36 h-36 bg-amber-500/10 rounded-full blur-2xl pointer-events-none"></div>
+        <div>
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Hora Local Seleccionada</span>
+            <span id="tz-badge" class="text-[11px] font-mono-num px-2 py-0.5 rounded-md bg-slate-800 text-amber-300 border border-slate-700">UTC-4</span>
+          </div>
+          <div id="live-clock" class="font-mono-num text-4xl sm:text-5xl font-bold text-white tracking-tight mt-1">--:--:--</div>
+          <div id="live-date" class="text-sm text-slate-400 mt-1 capitalize">Cargando fecha...</div>
+        </div>
+
+        <div class="mt-5 pt-4 border-t border-terminal-border flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <span id="market-dot" class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse-soft"></span>
+            <span id="market-status-text" class="text-sm font-semibold text-white">Analizando mercado...</span>
+          </div>
+          <span id="volatility-badge" class="text-xs font-bold px-2.5 py-1 rounded-full bg-slate-800 text-slate-300 border border-slate-700">
+            Volatilidad: --
+          </span>
+        </div>
+      </div>
+
+      <!-- Active Sessions Grid -->
+      <div class="lg:col-span-7 grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <!-- Sydney -->
+        <div id="session-card-sydney" class="card-surface rounded-2xl p-4 flex flex-col justify-between transition-all">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold text-slate-400">Sídney</span>
+            <span id="status-dot-sydney" class="w-2 h-2 rounded-full bg-slate-600"></span>
+          </div>
+          <div class="my-3">
+            <div id="time-sydney" class="text-xs font-mono-num text-white font-semibold">--:-- - --:--</div>
+            <div class="text-[11px] text-slate-400 mt-1">Baja liquidez</div>
+          </div>
+          <div id="badge-sydney" class="text-[10px] font-bold uppercase tracking-wider px-2 py-1 rounded-lg bg-slate-800 text-slate-400 text-center">Cerrada</div>
+        </div>
+
+        <!-- Tokyo / Asia -->
+        <div id="session-card-tokyo" class="card-surface rounded-2xl p-4 flex flex-col justify-between transition-all">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold text-slate-400">Tokio / Asia</span>
+            <span id="status-dot-tokyo" class="w-2 h-2 rounded-full bg-slate-600"></span>
+          </div>
+          <div class="my-3">
+            <div id="time-tokyo" class="text-xs font-mono-num text-white font-semibold">--:-- - --:--</div>
+            <div class="text-[11px] text-slate-400 mt-1">Rangos estrechos</div>
+          </div>
+          <div id="badge-tokyo" class="text-[10px] font-bold uppercase tracking-wider px-2 py-1 rounded-lg bg-slate-800 text-slate-400 text-center">Cerrada</div>
+        </div>
+
+        <!-- London -->
+        <div id="session-card-london" class="card-surface rounded-2xl p-4 flex flex-col justify-between transition-all">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold text-slate-400">Londres</span>
+            <span id="status-dot-london" class="w-2 h-2 rounded-full bg-slate-600"></span>
+          </div>
+          <div class="my-3">
+            <div id="time-london" class="text-xs font-mono-num text-white font-semibold">--:-- - --:--</div>
+            <div class="text-[11px] text-slate-400 mt-1">Rupturas / Barridos</div>
+          </div>
+          <div id="badge-london" class="text-[10px] font-bold uppercase tracking-wider px-2 py-1 rounded-lg bg-slate-800 text-slate-400 text-center">Cerrada</div>
+        </div>
+
+        <!-- New York -->
+        <div id="session-card-ny" class="card-surface rounded-2xl p-4 flex flex-col justify-between transition-all">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold text-slate-400">Nueva York</span>
+            <span id="status-dot-ny" class="w-2 h-2 rounded-full bg-slate-600"></span>
+          </div>
+          <div class="my-3">
+            <div id="time-ny" class="text-xs font-mono-num text-white font-semibold">--:-- - --:--</div>
+            <div class="text-[11px] text-slate-400 mt-1">Noticias / COMEX</div>
+          </div>
+          <div id="badge-ny" class="text-[10px] font-bold uppercase tracking-wider px-2 py-1 rounded-lg bg-slate-800 text-slate-400 text-center">Cerrada</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Special Alert Banner (Overlap / Rollover / Weekend) -->
+    <div id="special-alert-banner" class="hidden rounded-2xl p-4 border flex items-start sm:items-center gap-3">
+      <div id="alert-icon" class="text-xl shrink-0">⚡</div>
+      <div class="flex-1">
+        <h3 id="alert-title" class="text-sm font-bold"></h3>
+        <p id="alert-desc" class="text-xs opacity-90 mt-0.5"></p>
+      </div>
+    </div>
+
+    <!-- 2. LÍNEA DE TIEMPO VISUAL (24 HORAS) -->
+    <section class="card-surface rounded-2xl p-5">
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-5">
+        <div>
+          <h2 class="text-base sm:text-lg font-bold text-white flex items-center gap-2">
+            <span class="w-2 h-5 rounded-full bg-amber-400"></span>
+            Línea de Tiempo Visual (24 Horas)
+          </h2>
+          <p class="text-xs text-slate-400 mt-0.5">Mapa de liquidez y sesiones de XAUUSD ajustado a <span id="timeline-tz-label" class="text-amber-300 font-semibold">Venezuela (UTC-4)</span></p>
+        </div>
+        <div class="flex flex-wrap items-center gap-3 text-[11px]">
+          <span class="flex items-center gap-1.5 text-slate-300"><span class="w-2.5 h-2.5 rounded-sm bg-blue-500/70"></span> Asia / Sídney</span>
+          <span class="flex items-center gap-1.5 text-slate-300"><span class="w-2.5 h-2.5 rounded-sm bg-emerald-500/70"></span> Londres</span>
+          <span class="flex items-center gap-1.5 text-slate-300"><span class="w-2.5 h-2.5 rounded-sm bg-amber-400"></span> Solapamiento (Pico)</span>
+          <span class="flex items-center gap-1.5 text-slate-300"><span class="w-2.5 h-2.5 rounded-sm bg-purple-500/70"></span> NY Tarde</span>
+          <span class="flex items-center gap-1.5 text-slate-300"><span class="w-2.5 h-2.5 rounded-sm bg-red-500/80"></span> Rollover</span>
+        </div>
+      </div>
+
+      <!-- Horizontal Timeline Scroll Wrapper for Mobile -->
+      <div class="overflow-x-auto pb-2">
+        <div class="min-w-[680px]">
+          <!-- Hour Axis -->
+          <div class="flex justify-between text-[10px] font-mono-num text-slate-500 mb-1.5 px-0.5">
+            <span>00</span><span>02</span><span>04</span><span>06</span><span>08</span><span>10</span><span>12</span><span>14</span><span>16</span><span>18</span><span>20</span><span>22</span><span>24</span>
+          </div>
+
+          <!-- Tracks Container -->
+          <div id="timeline-container" class="relative timeline-grid rounded-xl bg-[#0d121c] border border-terminal-border p-3 space-y-2.5 overflow-hidden">
+            <!-- Current Time Vertical Indicator -->
+            <div id="timeline-now-line" class="absolute top-0 bottom-0 w-0.5 bg-amber-400 z-20 pointer-events-none shadow-[0_0_10px_rgba(245,184,46,0.9)]">
+              <div id="timeline-now-label" class="absolute -top-0.5 -translate-x-1/2 bg-amber-400 text-[#0b0e14] text-[9px] font-bold font-mono-num px-1.5 py-0.5 rounded-b-md shadow">
+                --:--
+              </div>
+            </div>
+
+            <!-- Row 1: Combined Liquidity Map -->
+            <div>
+              <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-400 mb-1">Fases de Volatilidad XAUUSD</div>
+              <div id="track-phases" class="relative h-8 rounded-lg bg-slate-900/80 overflow-hidden"></div>
+            </div>
+
+            <!-- Row 2: Asia / Tokyo & Sydney -->
+            <div>
+              <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-400 mb-1">Sídney / Tokio (Asia)</div>
+              <div id="track-asia" class="relative h-5 rounded-md bg-slate-900/60 overflow-hidden"></div>
+            </div>
+
+            <!-- Row 3: London -->
+            <div>
+              <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-400 mb-1">Londres (Europea)</div>
+              <div id="track-london" class="relative h-5 rounded-md bg-slate-900/60 overflow-hidden"></div>
+            </div>
+
+            <!-- Row 4: New York -->
+            <div>
+              <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-400 mb-1">Nueva York (Americana)</div>
+              <div id="track-ny" class="relative h-5 rounded-md bg-slate-900/60 overflow-hidden"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Hover Info Bar -->
+      <div id="timeline-info" class="mt-3 text-xs text-slate-400 bg-[#0d121c] border border-terminal-border rounded-xl px-3.5 py-2.5 flex items-center gap-2">
+        <svg class="w-4 h-4 text-amber-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+        </svg>
+        <span>Pasa el cursor o toca cualquier bloque de la línea de tiempo para ver sus características y comportamiento típico en el oro.</span>
+      </div>
+    </section>
+
+    <!-- 3. EVENTOS Y VENTANAS DE VOLATILIDAD EN XAUUSD -->
+    <section>
+      <div class="flex items-center justify-between mb-3">
+        <div>
+          <h2 class="text-base sm:text-lg font-bold text-white flex items-center gap-2">
+            <span class="w-2 h-5 rounded-full bg-red-500"></span>
+            Eventos y Ventanas de Volatilidad Clave
+          </h2>
+          <p class="text-xs text-slate-400 mt-0.5">Horarios convertidos automáticamente según tu zona horaria (incluye ajuste por horario de verano en NY/Londres)</p>
+        </div>
+      </div>
+
+      <div id="events-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        <!-- Populated dynamically by JS -->
+      </div>
+    </section>
+
+    <!-- 4. HERRAMIENTAS PARA EL DIARIO DE OPERACIONES -->
+    <section id="journal-section" class="space-y-6 pt-2">
+      <div class="flex items-center gap-2 border-b border-terminal-border pb-3">
+        <span class="w-2 h-6 rounded-full bg-emerald-400"></span>
+        <div>
+          <h2 class="text-lg sm:text-xl font-bold text-white">Herramientas para tu Diario de Operaciones</h2>
+          <p class="text-xs text-slate-400">Gestión de riesgo profesional, validación pre-entrada y registro persistente en tu navegador</p>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <!-- Calculadora de Riesgo / Lotaje XAUUSD -->
+        <div class="lg:col-span-6 card-surface rounded-2xl p-5 flex flex-col justify-between">
+          <div>
+            <div class="flex items-center justify-between mb-4">
+              <h3 class="text-sm sm:text-base font-bold text-white flex items-center gap-2">
+                <svg class="w-5 h-5 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z"/>
+                </svg>
+                Calculadora de Lotaje — XAUUSD
+              </h3>
+              <span class="text-[10px] font-mono-num px-2 py-0.5 rounded bg-amber-500/10 text-amber-300 border border-amber-500/20">1 Lote = 100 oz</span>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label class="block text-xs text-slate-400 mb-1">Balance de Cuenta ($)</label>
+                <input id="calc-balance" type="number" min="1" step="100" value="10000" class="w-full bg-[#0d121c] border border-terminal-border rounded-xl px-3 py-2.5 text-sm font-mono-num text-white focus:outline-none focus:border-amber-400 transition-colors" />
+              </div>
+              <div>
+                <label class="block text-xs text-slate-400 mb-1">Riesgo (%)</label>
+                <input id="calc-risk-pct" type="number" min="0.05" max="100" step="0.1" value="1.0" class="w-full bg-[#0d121c] border border-terminal-border rounded-xl px-3 py-2.5 text-sm font-mono-num text-white focus:outline-none focus:border-amber-400 transition-colors" />
+              </div>
+              <div>
+                <label class="block text-xs text-slate-400 mb-1">Stop Loss ($ movimiento)</label>
+                <input id="calc-sl-dollars" type="number" min="0.1" step="0.5" value="5.0" class="w-full bg-[#0d121c] border border-terminal-border rounded-xl px-3 py-2.5 text-sm font-mono-num text-white focus:outline-none focus:border-amber-400 transition-colors" />
+              </div>
+            </div>
+
+            <!-- Quick SL presets -->
+            <div class="flex flex-wrap items-center gap-2 mt-3">
+              <span class="text-[11px] text-slate-500">SL rápido:</span>
+              <button type="button" onclick="setSLPreset(2)" class="text-[11px] font-mono-num px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 transition">$2.00</button>
+              <button type="button" onclick="setSLPreset(3.5)" class="text-[11px] font-mono-num px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 transition">$3.50</button>
+              <button type="button" onclick="setSLPreset(5)" class="text-[11px] font-mono-num px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 transition">$5.00</button>
+              <button type="button" onclick="setSLPreset(8)" class="text-[11px] font-mono-num px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 transition">$8.00</button>
+              <button type="button" onclick="setSLPreset(10)" class="text-[11px] font-mono-num px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 transition">$10.00</button>
+            </div>
+          </div>
+
+          <!-- Calculation Results -->
+          <div class="grid grid-cols-3 gap-3 mt-5 pt-4 border-t border-terminal-border">
+            <div class="bg-[#0d121c] border border-terminal-border rounded-xl p-3">
+              <div class="text-[10px] uppercase tracking-wider text-slate-400">Riesgo en USD</div>
+              <div id="calc-risk-usd" class="text-lg sm:text-xl font-bold font-mono-num text-red-400 mt-0.5">$100.00</div>
+            </div>
+            <div class="bg-amber-500/10 border border-amber-500/30 rounded-xl p-3">
+              <div class="text-[10px] uppercase tracking-wider text-amber-300">Lotaje Exacto</div>
+              <div id="calc-lots" class="text-lg sm:text-xl font-bold font-mono-num text-amber-400 mt-0.5">0.20 lotes</div>
+            </div>
+            <div class="bg-[#0d121c] border border-terminal-border rounded-xl p-3">
+              <div class="text-[10px] uppercase tracking-wider text-slate-400">Valor x $1 mov.</div>
+              <div id="calc-pip-val" class="text-lg sm:text-xl font-bold font-mono-num text-emerald-400 mt-0.5">$20.00</div>
+            </div>
+          </div>
+          <p class="text-[11px] text-slate-500 mt-2.5">
+            Referencia: en XAUUSD, 1.00 lote estándar = $100 por cada $1.00 de movimiento (0.01 lotes = $1.00 por cada $1.00 de movimiento).
+          </p>
+        </div>
+
+        <!-- Checklist Pre-Operación -->
+        <div class="lg:col-span-6 card-surface rounded-2xl p-5 flex flex-col justify-between">
+          <div>
+            <div class="flex items-center justify-between mb-3">
+              <h3 class="text-sm sm:text-base font-bold text-white flex items-center gap-2">
+                <svg class="w-5 h-5 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                </svg>
+                Checklist Pre-Operación
+              </h3>
+              <button type="button" onclick="resetChecklist()" class="text-xs text-slate-400 hover:text-white transition">Reiniciar</button>
+            </div>
+
+            <!-- Progress bar -->
+            <div class="mb-4">
+              <div class="flex justify-between text-xs mb-1.5">
+                <span id="checklist-status" class="font-semibold text-slate-400">Puntuación: 0 / 5</span>
+                <span id="checklist-pct" class="font-mono-num font-bold text-amber-400">0%</span>
+              </div>
+              <div class="w-full h-2.5 bg-[#0d121c] rounded-full overflow-hidden border border-terminal-border">
+                <div id="checklist-bar" class="h-full w-0 bg-gradient-to-r from-red-500 via-amber-400 to-emerald-400 transition-all duration-300"></div>
+              </div>
+            </div>
+
+            <!-- Check items -->
+            <div id="checklist-items" class="space-y-2.5">
+              <label class="flex items-start gap-3 p-2.5 rounded-xl bg-[#0d121c] border border-terminal-border hover:border-amber-500/40 cursor-pointer transition">
+                <input type="checkbox" class="checklist-cb mt-0.5 w-4 h-4 accent-amber-400 rounded" />
+                <div>
+                  <div class="text-xs sm:text-sm font-medium text-white">¿Estoy operando en una sesión activa?</div>
+                  <div class="text-[11px] text-slate-400">Evitar rollover y periodos muertos sin liquidez.</div>
+                </div>
+              </label>
+
+              <label class="flex items-start gap-3 p-2.5 rounded-xl bg-[#0d121c] border border-terminal-border hover:border-amber-500/40 cursor-pointer transition">
+                <input type="checkbox" class="checklist-cb mt-0.5 w-4 h-4 accent-amber-400 rounded" />
+                <div>
+                  <div class="text-xs sm:text-sm font-medium text-white">¿Revisé noticias de alto impacto (USD)?</div>
+                  <div class="text-[11px] text-slate-400">CPI, NFP, FOMC, Ventas Minoristas o discursos de la Fed.</div>
+                </div>
+              </label>
+
+              <label class="flex items-start gap-3 p-2.5 rounded-xl bg-[#0d121c] border border-terminal-border hover:border-amber-500/40 cursor-pointer transition">
+                <input type="checkbox" class="checklist-cb mt-0.5 w-4 h-4 accent-amber-400 rounded" />
+                <div>
+                  <div class="text-xs sm:text-sm font-medium text-white">¿Riesgo definido &le; 1% de mi cuenta?</div>
+                  <div class="text-[11px] text-slate-400">Stop Loss colocado antes de abrir la operación.</div>
+                </div>
+              </label>
+
+              <label class="flex items-start gap-3 p-2.5 rounded-xl bg-[#0d121c] border border-terminal-border hover:border-amber-500/40 cursor-pointer transition">
+                <input type="checkbox" class="checklist-cb mt-0.5 w-4 h-4 accent-amber-400 rounded" />
+                <div>
+                  <div class="text-xs sm:text-sm font-medium text-white">¿Confirmación en estructura / liquidez?</div>
+                  <div class="text-[11px] text-slate-400">Ruptura, barrido de máximos/mínimos o zona clave validada.</div>
+                </div>
+              </label>
+
+              <label class="flex items-start gap-3 p-2.5 rounded-xl bg-[#0d121c] border border-terminal-border hover:border-amber-500/40 cursor-pointer transition">
+                <input type="checkbox" class="checklist-cb mt-0.5 w-4 h-4 accent-amber-400 rounded" />
+                <div>
+                  <div class="text-xs sm:text-sm font-medium text-white">¿Relación Riesgo:Beneficio (R:R) &ge; 1:2?</div>
+                  <div class="text-[11px] text-slate-400">El potencial de ganancia justifica el riesgo asumido.</div>
+                </div>
+              </label>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- RESUMEN DE ESTADÍSTICAS DEL DIARIO -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div class="card-surface rounded-2xl p-4">
+          <div class="text-xs text-slate-400">Total de Trades</div>
+          <div id="stat-total" class="text-2xl font-bold font-mono-num text-white mt-1">0</div>
+        </div>
+        <div class="card-surface rounded-2xl p-4">
+          <div class="text-xs text-slate-400">Win Rate (%)</div>
+          <div id="stat-winrate" class="text-2xl font-bold font-mono-num text-amber-400 mt-1">0.0%</div>
+        </div>
+        <div class="card-surface rounded-2xl p-4">
+          <div class="text-xs text-slate-400">PnL Total (USD)</div>
+          <div id="stat-pnl" class="text-2xl font-bold font-mono-num text-emerald-400 mt-1">$0.00</div>
+        </div>
+        <div class="card-surface rounded-2xl p-4">
+          <div class="text-xs text-slate-400">Mejor Sesión</div>
+          <div id="stat-best-session" class="text-xl font-bold text-white mt-1 truncate">—</div>
+        </div>
+      </div>
+
+      <!-- FORMULARIO + TABLA DEL DIARIO -->
+      <div class="card-surface rounded-2xl p-5 space-y-5">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <h3 class="text-base font-bold text-white">Registro de Operaciones (LocalStorage)</h3>
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" onclick="exportToCSV()" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-white border border-slate-700 flex items-center gap-1.5 transition">
+              <svg class="w-4 h-4 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
+              </svg>
+              Exportar CSV
+            </button>
+            <button type="button" onclick="clearAllTrades()" class="px-3 py-1.5 rounded-xl bg-red-500/10 hover:bg-red-500/20 text-xs font-semibold text-red-400 border border-red-500/30 transition">
+              Limpiar Todo
+            </button>
+          </div>
+        </div>
+
+        <!-- Trade Form -->
+        <form id="trade-form" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 bg-[#0d121c] border border-terminal-border rounded-2xl p-4">
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Fecha / Hora</label>
+            <input id="trade-datetime" type="datetime-local" required class="w-full bg-terminal-card border border-terminal-border rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-400" />
+          </div>
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Sesión</label>
+            <select id="trade-session" required class="w-full bg-terminal-card border border-terminal-border rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-400">
+              <option value="Asia">Asia (Sídney/Tokio)</option>
+              <option value="Londres">Londres</option>
+              <option value="Solapamiento" selected>Solapamiento (Londres-NY)</option>
+              <option value="NY">Nueva York (Tarde)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Dirección</label>
+            <select id="trade-direction" required class="w-full bg-terminal-card border border-terminal-border rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-400">
+              <option value="Compra">Compra (LONG)</option>
+              <option value="Venta">Venta (SHORT)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Resultado</label>
+            <select id="trade-result" required class="w-full bg-terminal-card border border-terminal-border rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-400">
+              <option value="TP">TP (Ganada)</option>
+              <option value="SL">SL (Perdida)</option>
+              <option value="BE">BE (Break Even)</option>
+            </select>
+          </div>
+
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Precio Entrada</label>
+            <input id="trade-entry" type="number" step="0.01" placeholder="2650.50" required class="w-full bg-terminal-card border border-terminal-border rounded-xl px-3 py-2 text-xs font-mono-num text-white focus:outline-none focus:border-amber-400" />
+          </div>
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Stop Loss</label>
+            <input id="trade-sl" type="number" step="0.01" placeholder="2645.50" required class="w-full bg-terminal-card border border-terminal-border rounded-xl px-3 py-2 text-xs font-mono-num text-white focus:outline-none focus:border-amber-400" />
+          </div>
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Take Profit</label>
+            <input id="trade-tp" type="number" step="0.01" placeholder="2662.00" required class="w-full bg-terminal-card border border-terminal-border rounded-xl px-3 py-2 text-xs font-mono-num text-white focus:outline-none focus:border-amber-400" />
+          </div>
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">PnL en USD ($)</label>
+            <input id="trade-pnl" type="number" step="0.01" placeholder="200.00 o -100.00" required class="w-full bg-terminal-card border border-terminal-border rounded-xl px-3 py-2 text-xs font-mono-num text-white focus:outline-none focus:border-amber-400" />
+          </div>
+
+          <div class="sm:col-span-2 lg:col-span-3">
+            <label class="block text-xs text-slate-400 mb-1">Notas / Emociones / Confirmación</label>
+            <input id="trade-notes" type="text" placeholder="Ej: Barrido de liquidez asiática + noticia suave. Seguí el plan sin ansiedad." class="w-full bg-terminal-card border border-terminal-border rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-400" />
+          </div>
+
+          <div class="flex items-end">
+            <button type="submit" class="w-full py-2.5 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-[#0b0e14] font-bold text-xs sm:text-sm transition shadow-lg shadow-amber-500/20">
+              Guardar Operación
+            </button>
+          </div>
+        </form>
+
+        <!-- Trade History Table -->
+        <div class="overflow-x-auto rounded-xl border border-terminal-border">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="bg-[#0d121c] text-[11px] uppercase tracking-wider text-slate-400 border-b border-terminal-border">
+                <th class="py-3 px-3">Fecha / Hora</th>
+                <th class="py-3 px-3">Sesión</th>
+                <th class="py-3 px-3">Dir.</th>
+                <th class="py-3 px-3">Entrada / SL / TP</th>
+                <th class="py-3 px-3">Result.</th>
+                <th class="py-3 px-3 text-right">PnL ($)</th>
+                <th class="py-3 px-3">Notas</th>
+                <th class="py-3 px-3 text-center">Acción</th>
+              </tr>
+            </thead>
+            <tbody id="journal-tbody" class="divide-y divide-terminal-border text-xs">
+              <!-- Populated by JS -->
+            </tbody>
+          </table>
+          <div id="journal-empty" class="text-center py-8 text-slate-500 text-xs">
+            Aún no hay operaciones registradas. Agrega tu primer trade arriba para ver tus estadísticas.
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="max-w-7xl mx-auto px-4 sm:px-6 py-6 text-center text-[11px] text-slate-500 border-t border-terminal-border mt-6">
+    Terminal XAUUSD — Herramienta educativa y de gestión operativa. Los horarios de Nueva York y Londres se ajustan automáticamente al horario de verano (DST).
+  </footer>
+
+  <script>
+    // =========================================================
+    // CONFIGURACIÓN Y UTILIDADES DE ZONA HORARIA
+    // =========================================================
+    const TZ_LABELS = {
+      'America/Caracas': 'Venezuela (UTC-4)',
+      'America/New_York': 'Nueva York (EST/EDT)',
+      'UTC': 'GMT / UTC',
+      'Europe/Madrid': 'Madrid (CET/CEST)'
+    };
+
+    let currentTZ = 'America/Caracas';
+    let trades = [];
+
+    // Helper: Get current time parts in any IANA timezone
+    function getTimePartsInTZ(date, timeZone) {
+      const formatter = new Intl.DateTimeFormat('en-US', {
+        timeZone,
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hour12: false,
+        weekday: 'short'
+      });
+      const parts = formatter.formatToParts(date);
+      const map = {};
+      parts.forEach(p => { map[p.type] = p.value; });
+      let hour = parseInt(map.hour, 10);
+      if (hour === 24) hour = 0;
+      return {
+        year: parseInt(map.year, 10),
+        month: parseInt(map.month, 10),
+        day: parseInt(map.day, 10),
+        hour,
+        minute: parseInt(map.minute, 10),
+        second: parseInt(map.second, 10),
+        weekday: map.weekday
+      };
+    }
+
+    // Helper: Convert a specific hour:minute in sourceTZ (for today's date) to targetTZ Date
+    function createDateFromSourceTZ(hour, minute, sourceTZ) {
+      const now = new Date();
+      // Approximate using UTC offset of sourceTZ today
+      const sourceParts = getTimePartsInTZ(now, sourceTZ);
+      const utcGuess = new Date(Date.UTC(sourceParts.year, sourceParts.month - 1, sourceParts.day, hour, minute, 0));
+      const guessInSource = getTimePartsInTZ(utcGuess, sourceTZ);
+      let diffMinutes = (hour * 60 + minute) - (guessInSource.hour * 60 + guessInSource.minute);
+      // Handle day wrap
+      if (diffMinutes > 720) diffMinutes -= 1440;
+      if (diffMinutes < -720) diffMinutes += 1440;
+      return new Date(utcGuess.getTime() + diffMinutes * 60000);
+    }
+
+    function formatHHMM(date, timeZone) {
+      const p = getTimePartsInTZ(date, timeZone);
+      return `${String(p.hour).padStart(2, '0')}:${String(p.minute).padStart(2, '0')}`;
+    }
+
+    function getFloatHourInTZ(date, timeZone) {
+      const p = getTimePartsInTZ(date, timeZone);
+      return p.hour + p.minute / 60;
+    }
+
+    // Toast notification (no alert/confirm)
+    function showToast(message, type = 'success') {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      const colors = type === 'success'
+        ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+        : type === 'error'
+        ? 'bg-red-500/15 border-red-500/40 text-red-300'
+        : 'bg-amber-500/15 border-amber-500/40 text-amber-300';
+      toast.className = `pointer-events-auto px-4 py-2.5 rounded-xl border text-xs font-semibold shadow-xl backdrop-blur-md transition-all duration-300 ${colors}`;
+      toast.textContent = message;
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateY(8px)';
+        setTimeout(() => toast.remove(), 300);
+      }, 2800);
+    }
+
+    function scrollToSection(id) {
+      const el = document.getElementById(id);
+      if (el) el.scrollIntoView({ behavior: 'smooth' });
+    }
+
+    // =========================================================
+    // DEFINICIÓN DINÁMICA DE SESIONES (RESPETA DST)
+    // =========================================================
+    function getSessionsInCurrentTZ() {
+      // Standard market session anchors in their native timezones
+      const defs = [
+        {
+          id: 'sydney',
+          name: 'Sídney',
+          startH: 8, startM: 0, endH: 17, endM: 0, srcTZ: 'Australia/Sydney',
+          color: 'bg-sky-500/60', border: 'border-sky-400',
+          desc: 'Sídney: Apertura de la semana y liquidez ligera. Rangos iniciales.'
+        },
+        {
+          id: 'tokyo',
+          name: 'Tokio / Asia',
+          startH: 9, startM: 0, endH: 18, endM: 0, srcTZ: 'Asia/Tokyo',
+          color: 'bg-blue-500/70', border: 'border-blue-400',
+          desc: 'Tokio / Asia: Baja volatilidad en XAUUSD, suele formar el rango asiático para barridos en Londres.'
+        },
+        {
+          id: 'london',
+          name: 'Londres',
+          startH: 8, startM: 0, endH: 16, endM: 30, srcTZ: 'Europe/London',
+          color: 'bg-emerald-500/75', border: 'border-emerald-400',
+          desc: 'Londres: Fuerte inyección de volumen. Ruptura del rango asiático y barridos de liquidez.'
+        },
+        {
+          id: 'ny',
+          name: 'Nueva York',
+          startH: 8, startM: 0, endH: 17, endM: 0, srcTZ: 'America/New_York',
+          color: 'bg-purple-500/75', border: 'border-purple-400',
+          desc: 'Nueva York: Apertura de COMEX y noticias clave de EE. UU. Alta volatilidad en la mañana, calma en la tarde.'
+        }
+      ];
+
+      return defs.map(d => {
+        const startDate = createDateFromSourceTZ(d.startH, d.startM, d.srcTZ);
+        const endDate = createDateFromSourceTZ(d.endH, d.endM, d.srcTZ);
+        return {
+          ...d,
+          startFloat: getFloatHourInTZ(startDate, currentTZ),
+          endFloat: getFloatHourInTZ(endDate, currentTZ),
+          startStr: formatHHMM(startDate, currentTZ),
+          endStr: formatHHMM(endDate, currentTZ)
+        };
+      });
+    }
+
+    function isHourInRange(h, start, end) {
+      if (start <= end) {
+        return h >= start && h < end;
+      }
+      // Wraps midnight
+      return h >= start || h < end;
+    }
+
+    // Helper to split wrapping range [start, end) into 1 or 2 segments within [0, 24]
+    function getSegments(start, end) {
+      if (start <= end) {
+        return [{ s: start, e: end }];
+      }
+      return [{ s: start, e: 24 }, { s: 0, e: end }];
+    }
+
+    function renderBar(container, start, end, colorClass, label, infoText) {
+      const segs = getSegments(start, end);
+      segs.forEach(seg => {
+        const left = (seg.s / 24) * 100;
+        const width = ((seg.e - seg.s) / 24) * 100;
+        if (width <= 0.2) return;
+        const el = document.createElement('div');
+        el.className = `absolute top-0 bottom-0 ${colorClass} rounded-sm flex items-center justify-center overflow-hidden cursor-pointer hover:brightness-125 transition-all`;
+        el.style.left = `${left}%`;
+        el.style.width = `${width}%`;
+        el.title = infoText;
+        if (width > 10 && label) {
+          el.innerHTML = `<span class="text-[9px] font-bold text-white drop-shadow px-1 truncate">${label}</span>`;
+        }
+        el.addEventListener('mouseenter', () => setTimelineInfo(infoText));
+        el.addEventListener('click', () => setTimelineInfo(infoText));
+        container.appendChild(el);
+      });
+    }
+
+    function setTimelineInfo(text) {
+      const info = document.getElementById('timeline-info');
+      info.querySelector('span').textContent = text;
+    }
+
+    // =========================================================
+    // RENDERIZADO DE LÍNEA DE TIEMPO 24H
+    // =========================================================
+    function renderTimeline() {
+      const sessions = getSessionsInCurrentTZ();
+      const sydney = sessions.find(s => s.id === 'sydney');
+      const tokyo = sessions.find(s => s.id === 'tokyo');
+      const london = sessions.find(s => s.id === 'london');
+      const ny = sessions.find(s => s.id === 'ny');
+
+      // Rollover is 17:00 - 18:00 NY time
+      const rolloverStart = getFloatHourInTZ(createDateFromSourceTZ(17, 0, 'America/New_York'), currentTZ);
+      const rolloverEnd = getFloatHourInTZ(createDateFromSourceTZ(18, 0, 'America/New_York'), currentTZ);
+      const rolloverStartStr = formatHHMM(createDateFromSourceTZ(17, 0, 'America/New_York'), currentTZ);
+      const rolloverEndStr = formatHHMM(createDateFromSourceTZ(18, 0, 'America/New_York'), currentTZ);
+
+      // Update label
+      document.getElementById('timeline-tz-label').textContent = TZ_LABELS[currentTZ];
+
+      // Clear tracks
+      const trackPhases = document.getElementById('track-phases');
+      const trackAsia = document.getElementById('track-asia');
+      const trackLondon = document.getElementById('track-london');
+      const trackNY = document.getElementById('track-ny');
+      [trackPhases, trackAsia, trackLondon, trackNY].forEach(t => t.innerHTML = '');
+
+      // Individual session tracks
+      renderBar(trackAsia, sydney.startFloat, sydney.endFloat, 'bg-sky-600/50', 'Sídney', `Sídney (${sydney.startStr} – ${sydney.endStr}): ${sydney.desc}`);
+      renderBar(trackAsia, tokyo.startFloat, tokyo.endFloat, 'bg-blue-500/75', 'Tokio / Asia', `Tokio / Asia (${tokyo.startStr} – ${tokyo.endStr}): ${tokyo.desc}`);
+      renderBar(trackLondon, london.startFloat, london.endFloat, 'bg-emerald-500/75', 'Londres', `Londres (${london.startStr} – ${london.endStr}): ${london.desc}`);
+      renderBar(trackNY, ny.startFloat, ny.endFloat, 'bg-purple-500/75', 'Nueva York', `Nueva York (${ny.startStr} – ${ny.endStr}): ${ny.desc}`);
+
+      // Combined Phases Row (Overlap, London, NY Afternoon, Rollover, Asia)
+      // Draw base Asia
+      renderBar(trackPhases, tokyo.startFloat, tokyo.endFloat, 'bg-blue-500/60', 'Asia', `Rango Asiático (${tokyo.startStr} – ${tokyo.endStr}): Baja volatilidad, rangos estrechos.`);
+      // Draw London
+      renderBar(trackPhases, london.startFloat, london.endFloat, 'bg-emerald-500/75', 'Londres', `Sesión Londres (${london.startStr} – ${london.endStr}): Ruptura del rango asiático y barridos de liquidez.`);
+      // Draw NY
+      renderBar(trackPhases, ny.startFloat, ny.endFloat, 'bg-purple-500/75', 'NY Tarde', `Nueva York (${ny.startStr} – ${ny.endStr}): Cierre de COMEX y menor volumen hacia la tarde.`);
+      // Draw Overlap (NY start to London end)
+      renderBar(
+        trackPhases,
+        ny.startFloat,
+        london.endFloat,
+        'bg-gradient-to-r from-amber-400 to-amber-500',
+        'PICO LDN-NY',
+        `Solapamiento Londres – NY (${ny.startStr} – ${london.endStr}): MÁXIMA liquidez, spreads más bajos y noticias clave de EE. UU.`
+      );
+      // Draw Rollover
+      renderBar(
+        trackPhases,
+        rolloverStart,
+        rolloverEnd,
+        'bg-red-500/90',
+        'ROLLOVER',
+        `Pausa diaria / Rollover (${rolloverStartStr} – ${rolloverEndStr}): Spreads extremos y baja liquidez. Evitar operar.`
+      );
+
+      // Update session cards times
+      document.getElementById('time-sydney').textContent = `${sydney.startStr} – ${sydney.endStr}`;
+      document.getElementById('time-tokyo').textContent = `${tokyo.startStr} – ${tokyo.endStr}`;
+      document.getElementById('time-london').textContent = `${london.startStr} – ${london.endStr}`;
+      document.getElementById('time-ny').textContent = `${ny.startStr} – ${ny.endStr}`;
+    }
+
+    // =========================================================
+    // RENDERIZADO DE EVENTOS Y VENTANAS DE VOLATILIDAD
+    // =========================================================
+    function renderEvents() {
+      const events = [
+        {
+          title: 'London AM Gold Fix',
+          timeStr: formatHHMM(createDateFromSourceTZ(10, 30, 'Europe/London'), currentTZ),
+          ref: '10:30 Londres',
+          impact: 'Medio-Alto',
+          impactColor: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
+          desc: 'Subasta física de referencia en Londres. Puede generar picos breves de volatilidad y toma de liquidez.'
+        },
+        {
+          title: 'Noticias EE. UU. (CPI, NFP, Ventas)',
+          timeStr: formatHHMM(createDateFromSourceTZ(8, 30, 'America/New_York'), currentTZ),
+          ref: '08:30 NY',
+          impact: 'Extremo',
+          impactColor: 'bg-red-500/15 text-red-300 border-red-500/30',
+          desc: 'Datos macroeconómicos clave del dólar (USD). Provocan los movimientos más fuertes y rápidos en XAUUSD.'
+        },
+        {
+          title: 'Apertura NYSE / COMEX',
+          timeStr: formatHHMM(createDateFromSourceTZ(9, 30, 'America/New_York'), currentTZ),
+          ref: '09:30 NY',
+          impact: 'Alto',
+          impactColor: 'bg-orange-500/15 text-orange-300 border-orange-500/30',
+          desc: 'Apertura de la bolsa de valores de EE. UU. Gran inyección de volumen en futuros del oro y activos de riesgo.'
+        },
+        {
+          title: 'London PM Gold Fix',
+          timeStr: formatHHMM(createDateFromSourceTZ(15, 0, 'Europe/London'), currentTZ),
+          ref: '15:00 Londres',
+          impact: 'Medio-Alto',
+          impactColor: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
+          desc: 'Segunda fijación diaria del oro en plena sesión de solapamiento. Suele marcar giros o confirmaciones intradía.'
+        },
+        {
+          title: 'Decisión de Tasas Fed / FOMC',
+          timeStr: formatHHMM(createDateFromSourceTZ(14, 0, 'America/New_York'), currentTZ),
+          ref: '14:00 NY',
+          impact: 'Extremo',
+          impactColor: 'bg-red-500/15 text-red-300 border-red-500/30',
+          desc: 'Anuncio de política monetaria y tasas de interés (días programados). Movimientos explosivos en ambas direcciones.'
+        },
+        {
+          title: 'Pausa Diaria / Rollover',
+          timeStr: `${formatHHMM(createDateFromSourceTZ(17, 0, 'America/New_York'), currentTZ)} – ${formatHHMM(createDateFromSourceTZ(18, 0, 'America/New_York'), currentTZ)}`,
+          ref: '17:00 – 18:00 NY',
+          impact: 'Evitar',
+          impactColor: 'bg-slate-800 text-red-400 border-red-500/30',
+          desc: 'Cierre diario y reinicio de liquidez interbancaria. Los spreads se amplían drásticamente. No operar.'
+        }
+      ];
+
+      const grid = document.getElementById('events-grid');
+      grid.innerHTML = events.map(ev => `
+        <div class="card-surface rounded-2xl p-4 hover:border-amber-500/40 transition-all flex flex-col justify-between">
+          <div>
+            <div class="flex items-start justify-between gap-2 mb-2">
+              <h3 class="text-sm font-bold text-white leading-snug">${ev.title}</h3>
+              <span class="shrink-0 text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border ${ev.impactColor}">${ev.impact}</span>
+            </div>
+            <p class="text-xs text-slate-400 leading-relaxed">${ev.desc}</p>
+          </div>
+          <div class="mt-4 pt-3 border-t border-terminal-border flex items-center justify-between">
+            <span class="font-mono-num text-base font-bold text-amber-400">${ev.timeStr}</span>
+            <span class="text-[10px] text-slate-500 font-mono-num">Ref: ${ev.ref}</span>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    // =========================================================
+    // ACTUALIZACIÓN EN VIVO DEL RELOJ Y ESTADO DEL MERCADO
+    // =========================================================
+    function updateClockAndStatus() {
+      const now = new Date();
+      const parts = getTimePartsInTZ(now, currentTZ);
+      const clockStr = `${String(parts.hour).padStart(2, '0')}:${String(parts.minute).padStart(2, '0')}:${String(parts.second).padStart(2, '0')}`;
+      document.getElementById('live-clock').textContent = clockStr;
+
+      const dateFormatter = new Intl.DateTimeFormat('es-ES', {
+        timeZone: currentTZ,
+        weekday: 'long',
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric'
+      });
+      document.getElementById('live-date').textContent = dateFormatter.format(now);
+
+      const tzShort = currentTZ === 'America/Caracas' ? 'UTC-4' : currentTZ === 'America/New_York' ? 'NY' : currentTZ === 'UTC' ? 'UTC' : 'MAD';
+      document.getElementById('tz-badge').textContent = tzShort;
+
+      // Update vertical indicator on timeline
+      const currentFloat = parts.hour + parts.minute / 60;
+      const nowLine = document.getElementById('timeline-now-line');
+      const nowLabel = document.getElementById('timeline-now-label');
+      nowLine.style.left = `${(currentFloat / 24) * 100}%`;
+      nowLabel.textContent = `${String(parts.hour).padStart(2, '0')}:${String(parts.minute).padStart(2, '0')}`;
+
+      // Check Market Status (using NY time for Weekend & Rollover accuracy)
+      const nyParts = getTimePartsInTZ(now, 'America/New_York');
+      const nyFloat = nyParts.hour + nyParts.minute / 60;
+      const isWeekendClosed = (nyParts.weekday === 'Fri' && nyFloat >= 17) ||
+                              (nyParts.weekday === 'Sat') ||
+                              (nyParts.weekday === 'Sun' && nyFloat < 18);
+      const isRollover = !isWeekendClosed && nyFloat >= 17 && nyFloat < 18;
+
+      const sessions = getSessionsInCurrentTZ();
+      let activeNames = [];
+      let isLondonActive = false;
+      let isNYActive = false;
+
+      sessions.forEach(s => {
+        const active = !isWeekendClosed && !isRollover && isHourInRange(currentFloat, s.startFloat, s.endFloat);
+        const card = document.getElementById(`session-card-${s.id}`);
+        const dot = document.getElementById(`status-dot-${s.id}`);
+        const badge = document.getElementById(`badge-${s.id}`);
+
+        if (active) {
+          activeNames.push(s.name);
+          if (s.id === 'london') isLondonActive = true;
+          if (s.id === 'ny') isNYActive = true;
+          card.classList.add('border-amber-500/50', 'bg-amber-500/5');
+          dot.className = 'w-2 h-2 rounded-full bg-emerald-400 animate-pulse-soft';
+          badge.className = 'text-[10px] font-bold uppercase tracking-wider px-2 py-1 rounded-lg bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-center';
+          badge.textContent = 'Activa';
+        } else {
+          card.classList.remove('border-amber-500/50', 'bg-amber-500/5');
+          dot.className = 'w-2 h-2 rounded-full bg-slate-600';
+          badge.className = 'text-[10px] font-bold uppercase tracking-wider px-2 py-1 rounded-lg bg-slate-800 text-slate-400 text-center';
+          badge.textContent = 'Cerrada';
+        }
+      });
+
+      const isOverlap = isLondonActive && isNYActive;
+      const marketDot = document.getElementById('market-dot');
+      const statusText = document.getElementById('market-status-text');
+      const volBadge = document.getElementById('volatility-badge');
+      const alertBanner = document.getElementById('special-alert-banner');
+      const alertIcon = document.getElementById('alert-icon');
+      const alertTitle = document.getElementById('alert-title');
+      const alertDesc = document.getElementById('alert-desc');
+
+      if (isWeekendClosed) {
+        marketDot.className = 'w-2.5 h-2.5 rounded-full bg-slate-500';
+        statusText.textContent = 'Mercado Cerrado (Fin de Semana)';
+        volBadge.className = 'text-xs font-bold px-2.5 py-1 rounded-full bg-slate-800 text-slate-400 border border-slate-700';
+        volBadge.textContent = 'Sin Operaciones';
+        alertBanner.className = 'rounded-2xl p-4 border flex items-start sm:items-center gap-3 bg-slate-800/40 border-slate-700 text-slate-300';
+        alertIcon.textContent = '⏸️';
+        alertTitle.textContent = 'Mercado de Oro Cerrado';
+        alertDesc.textContent = 'El mercado XAUUSD reabre el domingo a las 18:00 hora de Nueva York. Aprovecha para revisar tu diario de operaciones.';
+      } else if (isRollover) {
+        marketDot.className = 'w-2.5 h-2.5 rounded-full bg-red-500 animate-pulse-soft';
+        statusText.textContent = 'Pausa Diaria / Rollover';
+        volBadge.className = 'text-xs font-bold px-2.5 py-1 rounded-full bg-red-500/15 text-red-400 border border-red-500/30';
+        volBadge.textContent = 'Spreads Extremos';
+        alertBanner.className = 'rounded-2xl p-4 border flex items-start sm:items-center gap-3 bg-red-500/10 border-red-500/30 text-red-200';
+        alertIcon.textContent = '⚠️';
+        alertTitle.textContent = 'Ventana de Rollover Activa — Evita Operar';
+        alertDesc.textContent = 'En este momento los bancos reinician la liquidez. Los spreads en XAUUSD pueden abrirse bruscamente y activar Stop Loss.';
+      } else if (isOverlap) {
+        marketDot.className = 'w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse-soft';
+        statusText.textContent = 'Solapamiento Londres – Nueva York';
+        volBadge.className = 'text-xs font-bold px-2.5 py-1 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40';
+        volBadge.textContent = 'Volatilidad: MÁXIMA';
+        alertBanner.className = 'rounded-2xl p-4 border flex items-start sm:items-center gap-3 bg-amber-500/10 border-amber-500/30 text-amber-200';
+        alertIcon.textContent = '⚡';
+        alertTitle.textContent = 'Solapamiento Londres – NY Activo (Mejor Ventana)';
+        alertDesc.textContent = 'Máxima liquidez institucional, spreads más bajos y publicación de noticias clave de EE. UU. Ideal para ejecuciones con alta precisión.';
+      } else if (activeNames.length > 0) {
+        marketDot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse-soft';
+        statusText.textContent = `Activa: ${activeNames.join(' + ')}`;
+        const isHigh = isLondonActive || isNYActive;
+        volBadge.className = isHigh
+          ? 'text-xs font-bold px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
+          : 'text-xs font-bold px-2.5 py-1 rounded-full bg-blue-500/15 text-blue-300 border border-blue-500/30';
+        volBadge.textContent = isHigh ? 'Volatilidad: Alta' : 'Volatilidad: Baja / Media';
+        alertBanner.classList.add('hidden');
+      } else {
+        marketDot.className = 'w-2.5 h-2.5 rounded-full bg-blue-400';
+        statusText.textContent = 'Transición entre sesiones';
+        volBadge.className = 'text-xs font-bold px-2.5 py-1 rounded-full bg-slate-800 text-slate-300 border border-slate-700';
+        volBadge.textContent = 'Volatilidad: Baja';
+        alertBanner.classList.add('hidden');
+      }
+    }
+
+    // =========================================================
+    // CALCULADORA DE RIESGO / LOTAJE XAUUSD
+    // =========================================================
+    function calculateLotSize() {
+      const balance = parseFloat(document.getElementById('calc-balance').value) || 0;
+      const riskPct = parseFloat(document.getElementById('calc-risk-pct').value) || 0;
+      const slDollars = parseFloat(document.getElementById('calc-sl-dollars').value) || 0;
+
+      if (balance <= 0 || riskPct <= 0 || slDollars <= 0) {
+        document.getElementById('calc-risk-usd').textContent = '$0.00';
+        document.getElementById('calc-lots').textContent = '0.00 lotes';
+        document.getElementById('calc-pip-val').textContent = '$0.00';
+        return;
+      }
+
+      // 1 standard lot XAUUSD = 100 oz ($1 move = $100)
+      const riskUSD = balance * (riskPct / 100);
+      const lots = riskUSD / (slDollars * 100);
+      const valuePerDollar = lots * 100;
+
+      document.getElementById('calc-risk-usd').textContent = `$${riskUSD.toFixed(2)}`;
+      document.getElementById('calc-lots').textContent = `${lots.toFixed(2)} lotes`;
+      document.getElementById('calc-pip-val').textContent = `$${valuePerDollar.toFixed(2)}`;
+    }
+
+    function setSLPreset(val) {
+      document.getElementById('calc-sl-dollars').value = val;
+      calculateLotSize();
+    }
+
+    // =========================================================
+    // CHECKLIST PRE-OPERACIÓN
+    // =========================================================
+    function updateChecklist() {
+      const cbs = document.querySelectorAll('.checklist-cb');
+      const checked = Array.from(cbs).filter(c => c.checked).length;
+      const total = cbs.length;
+      const pct = Math.round((checked / total) * 100);
+
+      document.getElementById('checklist-pct').textContent = `${pct}%`;
+      document.getElementById('checklist-bar').style.width = `${pct}%`;
+
+      const statusEl = document.getElementById('checklist-status');
+      if (checked === total) {
+        statusEl.textContent = `Puntuación: ${checked} / ${total} — ¡Luz verde para operar!`;
+        statusEl.className = 'font-semibold text-emerald-400';
+      } else if (checked >= 3) {
+        statusEl.textContent = `Puntuación: ${checked} / ${total} — Revisa los puntos faltantes`;
+        statusEl.className = 'font-semibold text-amber-400';
+      } else {
+        statusEl.textContent = `Puntuación: ${checked} / ${total} — No recomendado operar aún`;
+        statusEl.className = 'font-semibold text-slate-400';
+      }
+    }
+
+    function resetChecklist() {
+      document.querySelectorAll('.checklist-cb').forEach(c => c.checked = false);
+      updateChecklist();
+      showToast('Checklist reiniciada', 'info');
+    }
+
+    // =========================================================
+    // DIARIO DE OPERACIONES (LOCALSTORAGE + CSV)
+    // =========================================================
+    const STORAGE_KEY = 'xauusd_terminal_trades_v1';
+
+    function loadTrades() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        trades = raw ? JSON.parse(raw) : [];
+      } catch (e) {
+        trades = [];
+      }
+      renderTrades();
+    }
+
+    function saveTrades() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(trades));
+    }
+
+    function renderTrades() {
+      const tbody = document.getElementById('journal-tbody');
+      const empty = document.getElementById('journal-empty');
+      tbody.innerHTML = '';
+
+      if (trades.length === 0) {
+        empty.classList.remove('hidden');
+      } else {
+        empty.classList.add('hidden');
+        // Sort newest first
+        const sorted = [...trades].sort((a, b) => new Date(b.datetime) - new Date(a.datetime));
+        sorted.forEach(t => {
+          const pnlNum = parseFloat(t.pnl) || 0;
+          const pnlClass = pnlNum > 0 ? 'text-emerald-400' : pnlNum < 0 ? 'text-red-400' : 'text-slate-300';
+          const dirBadge = t.direction === 'Compra'
+            ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+            : 'bg-red-500/15 text-red-300 border-red-500/30';
+          const resBadge = t.result === 'TP'
+            ? 'bg-emerald-500/20 text-emerald-300'
+            : t.result === 'SL'
+            ? 'bg-red-500/20 text-red-300'
+            : 'bg-slate-700 text-slate-300';
+
+          const tr = document.createElement('tr');
+          tr.className = 'hover:bg-white/[0.02] transition';
+          tr.innerHTML = `
+            <td class="py-3 px-3 font-mono-num text-slate-300 whitespace-nowrap">${t.datetime.replace('T', ' ')}</td>
+            <td class="py-3 px-3 whitespace-nowrap text-slate-300">${t.session}</td>
+            <td class="py-3 px-3 whitespace-nowrap">
+              <span class="px-2 py-0.5 rounded-md text-[10px] font-bold border ${dirBadge}">${t.direction}</span>
+            </td>
+            <td class="py-3 px-3 font-mono-num text-[11px] text-slate-300 whitespace-nowrap">
+              E: ${t.entry} <span class="text-slate-600">|</span> SL: ${t.sl} <span class="text-slate-600">|</span> TP: ${t.tp}
+            </td>
+            <td class="py-3 px-3 whitespace-nowrap">
+              <span class="px-2 py-0.5 rounded-md text-[10px] font-bold ${resBadge}">${t.result}</span>
+            </td>
+            <td class="py-3 px-3 text-right font-mono-num font-bold whitespace-nowrap ${pnlClass}">
+              ${pnlNum >= 0 ? '+' : ''}$${pnlNum.toFixed(2)}
+            </td>
+            <td class="py-3 px-3 text-slate-400 max-w-[200px] truncate" title="${(t.notes || '').replace(/"/g, '&quot;')}">${t.notes || '—'}</td>
+            <td class="py-3 px-3 text-center">
+              <button onclick="deleteTrade('${t.id}')" class="p-1.5 rounded-lg text-slate-500 hover:text-red-400 hover:bg-red-500/10 transition" title="Eliminar">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+                </svg>
+              </button>
+            </td>
+          `;
+          tbody.appendChild(tr);
+        });
+      }
+
+      updateStats();
+    }
+
+    function updateStats() {
+      const total = trades.length;
+      const wins = trades.filter(t => t.result === 'TP').length;
+      const winRate = total > 0 ? (wins / total) * 100 : 0;
+      const totalPnl = trades.reduce((acc, t) => acc + (parseFloat(t.pnl) || 0), 0);
+
+      // Best session by cumulative PnL
+      const sessionPnl = {};
+      trades.forEach(t => {
+        sessionPnl[t.session] = (sessionPnl[t.session] || 0) + (parseFloat(t.pnl) || 0);
+      });
+      let bestSession = '—';
+      let bestVal = -Infinity;
+      Object.entries(sessionPnl).forEach(([sess, val]) => {
+        if (val > bestVal) {
+          bestVal = val;
+          bestSession = sess;
+        }
+      });
+
+      document.getElementById('stat-total').textContent = total;
+      document.getElementById('stat-winrate').textContent = `${winRate.toFixed(1)}%`;
+      const pnlEl = document.getElementById('stat-pnl');
+      pnlEl.textContent = `${totalPnl >= 0 ? '+' : ''}$${totalPnl.toFixed(2)}`;
+      pnlEl.className = `text-2xl font-bold font-mono-num mt-1 ${totalPnl >= 0 ? 'text-emerald-400' : 'text-red-400'}`;
+      document.getElementById('stat-best-session').textContent = bestSession;
+    }
+
+    function deleteTrade(id) {
+      trades = trades.filter(t => t.id !== id);
+      saveTrades();
+      renderTrades();
+      showToast('Operación eliminada', 'info');
+    }
+
+    function clearAllTrades() {
+      if (trades.length === 0) return;
+      trades = [];
+      saveTrades();
+      renderTrades();
+      showToast('Diario limpiado por completo', 'info');
+    }
+
+    function exportToCSV() {
+      if (trades.length === 0) {
+        showToast('No hay operaciones para exportar', 'error');
+        return;
+      }
+      const headers = ['Fecha/Hora', 'Sesion', 'Direccion', 'Entrada', 'StopLoss', 'TakeProfit', 'Resultado', 'PnL_USD', 'Notas'];
+      const rows = trades.map(t => [
+        t.datetime,
+        t.session,
+        t.direction,
+        t.entry,
+        t.sl,
+        t.tp,
+        t.result,
+        t.pnl,
+        `"${(t.notes || '').replace(/"/g, '""')}"`
+      ]);
+      const csv = [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `diario_xauusd_${new Date().toISOString().slice(0,10)}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast('Archivo CSV exportado correctamente', 'success');
+    }
+
+    // Set default datetime-local value to now
+    function setDefaultDateTime() {
+      const now = new Date();
+      const p = getTimePartsInTZ(now, currentTZ);
+      const str = `${p.year}-${String(p.month).padStart(2,'0')}-${String(p.day).padStart(2,'0')}T${String(p.hour).padStart(2,'0')}:${String(p.minute).padStart(2,'0')}`;
+      document.getElementById('trade-datetime').value = str;
+    }
+
+    // =========================================================
+    // INICIALIZACIÓN
+    // =========================================================
+    window.addEventListener('DOMContentLoaded', () => {
+      // Timezone change listener
+      document.getElementById('tz-select').addEventListener('change', (e) => {
+        currentTZ = e.target.value;
+        renderTimeline();
+        renderEvents();
+        updateClockAndStatus();
+        setDefaultDateTime();
+        showToast(`Zona horaria cambiada a ${TZ_LABELS[currentTZ]}`, 'info');
+      });
+
+      // Calculator listeners
+      ['calc-balance', 'calc-risk-pct', 'calc-sl-dollars'].forEach(id => {
+        document.getElementById(id).addEventListener('input', calculateLotSize);
+      });
+
+      // Checklist listeners
+      document.querySelectorAll('.checklist-cb').forEach(cb => {
+        cb.addEventListener('change', updateChecklist);
+      });
+
+      // Trade Form submit
+      document.getElementById('trade-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const newTrade = {
+          id: Date.now().toString(),
+          datetime: document.getElementById('trade-datetime').value,
+          session: document.getElementById('trade-session').value,
+          direction: document.getElementById('trade-direction').value,
+          result: document.getElementById('trade-result').value,
+          entry: document.getElementById('trade-entry').value,
+          sl: document.getElementById('trade-sl').value,
+          tp: document.getElementById('trade-tp').value,
+          pnl: document.getElementById('trade-pnl').value,
+          notes: document.getElementById('trade-notes').value.trim()
+        };
+        trades.push(newTrade);
+        saveTrades();
+        renderTrades();
+        e.target.reset();
+        setDefaultDateTime();
+        showToast('Operación guardada en tu diario', 'success');
+      });
+
+      // Initial render
+      renderTimeline();
+      renderEvents();
+      updateClockAndStatus();
+      calculateLotSize();
+      updateChecklist();
+      setDefaultDateTime();
+      loadTrades();
+
+      // Tick every second
+      setInterval(updateClockAndStatus, 1000);
+    });
+  </script>
+</body>
+</html>
